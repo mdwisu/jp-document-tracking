@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\Depo;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -14,8 +14,10 @@ return new class extends Migration
             $table->string('register_token', 64)->nullable()->after('password');
         });
 
-        Depo::whereNull('register_token')->get()->each(function (Depo $depo) {
-            $depo->update(['register_token' => Str::random(40)]);
+        DB::table('depos')->whereNull('register_token')->get(['id'])->each(function ($depo) {
+            DB::table('depos')
+                ->where('id', $depo->id)
+                ->update(['register_token' => Str::random(40)]);
         });
 
         Schema::table('depos', function (Blueprint $table) {
