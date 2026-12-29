@@ -47,21 +47,20 @@ return [
             'report' => false,
         ],
 
-        // Disk khusus file karyawan (KTP/KK/penjamin). Di produksi diarahkan ke
-        // network share server storage (mis. \\192.168.0.10\jp-storage) lewat env
-        // EMPLOYEE_FILES_ROOT. Default storage/app/private untuk lokal/dev.
+        // Disk khusus file karyawan (KTP/KK/penjamin/ijazah). Disimpan di folder
+        // project storage/app/private (depos/...), bisa di-override lewat EMPLOYEE_FILES_ROOT.
         'employee_files' => [
             'driver' => 'local',
-            'root' => env('EMPLOYEE_FILES_ROOT', storage_path('app/private')),
+            'root' => env('EMPLOYEE_FILES_ROOT') ?: storage_path('app/private'),
             'throw' => false,
             'report' => false,
         ],
 
-        // Disk khusus berkas mobil (barcode/STNK/KIR/pajak). Sama polanya dengan
-        // employee_files — arahkan ke network share di produksi via VEHICLE_FILES_ROOT.
+        // Disk khusus berkas mobil (barcode/STNK/KIR/pajak/foto). Disimpan di folder
+        // project storage/app/private (vehicles/...), bisa di-override lewat VEHICLE_FILES_ROOT.
         'vehicle_files' => [
             'driver' => 'local',
-            'root' => env('VEHICLE_FILES_ROOT', storage_path('app/private')),
+            'root' => env('VEHICLE_FILES_ROOT') ?: storage_path('app/private'),
             'throw' => false,
             'report' => false,
         ],

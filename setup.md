@@ -73,28 +73,14 @@ Buat folder deploy terlebih dahulu jika belum ada:
 mkdir D:\projects\jp-document-tracking
 ```
 
-### 1.8 Siapkan Network Share File Upload
+### 1.8 Lokasi Penyimpanan File Upload
 
-Jika `.env` production memakai:
+Secara default, file upload karyawan dan kendaraan disimpan langsung di dalam folder project pada `D:\projects\jp-document-tracking\storage\app\private` (`depos/` dan `vehicles/`), sehingga tidak perlu konfigurasi network share terpisah.
 
-```env
-EMPLOYEE_FILES_ROOT=\\192.168.0.10\jp-storage
-```
-
-maka di server `192.168.0.10` harus ada folder lokal yang dishare sebagai `jp-storage`, misalnya:
-
-```bat
-mkdir D:\jp-document-tracking
-net share jp-storage=D:\jp-document-tracking /GRANT:Everyone,FULL
-```
-
-Setelah itu atur permission NTFS folder `D:\jp-document-tracking` agar user yang menjalankan IIS/App Pool di server web punya akses **Modify**. Jika App Pool memakai identity default dan server berada dalam domain, beri akses ke akun komputer server web, misalnya `DOMAIN\NAMA-SERVER-WEB$`. Alternatif yang lebih rapi adalah menjalankan App Pool dengan domain service account, lalu beri account itu akses ke share dan folder.
-
-Pastikan path ini bisa diakses dari server web:
-
-```bat
-dir \\192.168.0.10\jp-storage
-```
+Pastikan:
+- `EMPLOYEE_FILES_ROOT` dan `VEHICLE_FILES_ROOT` di `.env` dikosongkan / tidak diset.
+- User App Pool (`IIS AppPool\jp-document-tracking`) memiliki izin **Read/Write (Modify)** ke `D:\projects\jp-document-tracking\storage` (sesuai langkah 1.6).
+- Folder `storage\app\private` sudah masuk pengecualian (`robocopy /XD`) di `Jenkinsfile` agar file upload tidak tertimpa saat deploy.
 
 ### 1.9 Batas Upload PHP dan IIS
 

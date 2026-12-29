@@ -49,7 +49,7 @@ pipeline {
                 // Sync file ke deploy dir
                 bat """
                     robocopy . "%DEPLOY_DIR%" /E /XO ^
-                        /XD .git .claude vendor\\bin storage\\app\\documents ^
+                        /XD .git .claude vendor\\bin storage\\app\\documents storage\\app\\private ^
                         /XF .env Jenkinsfile ^
                         /NJH /NJS
                     IF %ERRORLEVEL% LEQ 7 EXIT /B 0
