@@ -169,24 +169,125 @@ class EmployeeController extends Controller
             'no_rekening'         => $data['no_rekening'] ?? null,
         ]);
 
-        // Perbarui nama file tampilan jika masih memakai placeholder recovery
-        $slug = Str::slug($employee->name, '_');
-        if ($slug !== '') {
-            foreach ($employee->files as $file) {
-                if (str_starts_with($file->original_filename, 'Karyawan_')) {
-                    $ext = pathinfo($file->stored_filename, PATHINFO_EXTENSION);
-                    $extSuffix = $ext !== '' ? ".{$ext}" : '';
-                    $file->update([
-                        'original_filename' => "{$slug}_" . strtoupper($file->type) . $extSuffix,
-                    ]);
-                }
-            }
+        // Perbarui nama tampilan file agar selalu sesuai dengan nama karyawan terbaru
+        foreach ($employee->files as $file) {
+            $file->update([
+                'original_filename' => $this->buildDisplayName($employee, $file->type, $file->stored_filename),
+            ]);
         }
 
         $this->metadata->writeEmployeeMeta($employee->fresh(['depo', 'files']));
 
         return redirect()->route('employees.show', $employee)
             ->with('success', "Data karyawan \"{$employee->name}\" berhasil diperbarui.");
+    }
+
+    public function uploadFile(Request $request, Employee $employee, string $type)
+    {
+        abort_unless(in_array($type, self::FILE_TYPES, true), 404);
+
+        $request->validate([
+            'file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:20480',
+        ], [], ['file' => 'Berkas']);
+
+        $uploaded = $request->file('file');
+        $ext = $uploaded->getClientOriginalExtension();
+        $displayName = $this->buildDisplayName($employee, $type, "file.{$ext}");
+        $storedName = $this->metadata->buildEmployeeStoredFilename($type, $employee->name, $ext);
+        $path = $uploaded->storeAs("depos/{$employee->depo_id}/{$employee->id}", $storedName, 'employee_files');
+
+        $oldPath = null;
+
+        DB::transaction(function () use ($employee, $type, $displayName, $storedName, $path, $uploaded, &$oldPath) {
+            $existing = EmployeeFile::withTrashed()
+                ->where('employee_id', $employee->id)
+                ->where('type', $type)
+                ->first();
+
+            if ($existing) {
+                $oldPath = $existing->file_path;
+                $existing->restore();
+                $existing->update([
+                    'original_filename' => $displayName,
+                    'stored_filename'   => $storedName,
+                    'file_path'         => $path,
+                    'file_size'         => $uploaded->getSize(),
+                ]);
+            } else {
+                $employee->files()->create([
+                    'type'              => $type,
+                    'original_filename' => $displayName,
+                    'stored_filename'   => $storedName,
+                    'file_path'         => $path,
+                    'file_size'         => $uploaded->getSize(),
+                ]);
+            }
+        });
+
+        if ($oldPath && $oldPath !== $path) {
+            Storage::disk('employee_files')->delete($oldPath);
+        }
+
+        $this->metadata->writeEmployeeMeta($employee->fresh(['depo', 'files']));
+
+        return redirect()->route('employees.show', $employee)
+            ->with('success', 'Berkas ' . strtoupper($type) . ' berhasil diunggah.');
+    }
+
+    public function reorderFiles(Request $request, Employee $employee)
+    {
+        $data = $request->validate([
+            'types'   => 'required|array|min:1',
+            'types.*' => ['required', Rule::in(self::FILE_TYPES)],
+        ]);
+
+        $mapping = $data['types'];
+        if (count($mapping) !== count(array_unique(array_values($mapping)))) {
+            return back()->withErrors(['types' => 'Setiap berkas harus memiliki jenis yang berbeda (tidak boleh duplikat).']);
+        }
+
+        $files = $employee->files()->whereIn('id', array_keys($mapping))->get()->keyBy('id');
+        if ($files->isEmpty()) {
+            return back();
+        }
+
+        $changed = 0;
+        foreach ($files as $id => $file) {
+            if ($file->type !== $mapping[$id]) {
+                $changed++;
+            }
+        }
+
+        if ($changed === 0) {
+            return back()->with('success', 'Tidak ada perubahan posisi berkas.');
+        }
+
+        DB::transaction(function () use ($files, $mapping, $employee) {
+            // Lepas dulu ke tipe sementara agar tidak bentrok unique index (employee_id, type)
+            foreach ($files as $id => $file) {
+                $file->update(['type' => '__tmp_' . $id . '_' . Str::random(6)]);
+            }
+
+            // Jika ada file ter-soft-delete yang memakai tipe target, pindahkan tipenya agar tidak bentrok unique index
+            EmployeeFile::onlyTrashed()
+                ->where('employee_id', $employee->id)
+                ->whereIn('type', array_values($mapping))
+                ->get()
+                ->each(fn (EmployeeFile $trashed) => $trashed->update(['type' => '__trashed_' . $trashed->id]));
+
+            foreach ($files as $id => $file) {
+                $newType = $mapping[$id];
+                $file->update([
+                    'type'              => $newType,
+                    'original_filename' => $this->buildDisplayName($employee, $newType, $file->stored_filename),
+                ]);
+            }
+        });
+
+        $this->metadata->writeEmployeeMeta($employee->fresh(['depo', 'files']));
+
+        return redirect()->route('employees.show', $employee)
+            ->with('success', "Posisi {$changed} berkas berhasil diperbarui.");
     }
 
     public function updateFileType(Request $request, EmployeeFile $file)
@@ -216,16 +317,16 @@ class EmployeeController extends Controller
                 $conflict->update(['type' => $tempType]);
                 $file->update([
                     'type'              => $newType,
-                    'original_filename' => $this->buildDisplayName($employee->name, $newType, $file->stored_filename),
+                    'original_filename' => $this->buildDisplayName($employee, $newType, $file->stored_filename),
                 ]);
                 $conflict->update([
                     'type'              => $oldType,
-                    'original_filename' => $this->buildDisplayName($employee->name, $oldType, $conflict->stored_filename),
+                    'original_filename' => $this->buildDisplayName($employee, $oldType, $conflict->stored_filename),
                 ]);
             } else {
                 $file->update([
                     'type'              => $newType,
-                    'original_filename' => $this->buildDisplayName($employee->name, $newType, $file->stored_filename),
+                    'original_filename' => $this->buildDisplayName($employee, $newType, $file->stored_filename),
                 ]);
             }
         });
@@ -235,13 +336,15 @@ class EmployeeController extends Controller
         return back()->with('success', 'Jenis berkas berhasil diperbarui.');
     }
 
-    private function buildDisplayName(string $employeeName, string $type, string $storedFilename): string
+    private function buildDisplayName(Employee $employee, string $type, string $storedFilename): string
     {
-        $slug = Str::slug($employeeName, '_') ?: 'karyawan';
+        $prefix = str_contains($employee->name, 'Perlu Dilengkapi')
+            ? "Karyawan_{$employee->id}"
+            : (Str::slug($employee->name, '_') ?: "Karyawan_{$employee->id}");
         $ext = pathinfo($storedFilename, PATHINFO_EXTENSION);
         $extSuffix = $ext !== '' ? ".{$ext}" : '';
 
-        return "{$slug}_" . strtoupper($type) . $extSuffix;
+        return "{$prefix}_" . strtoupper($type) . $extSuffix;
     }
 
     public function download(EmployeeFile $file)

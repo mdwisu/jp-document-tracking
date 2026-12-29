@@ -516,19 +516,11 @@ class VehicleController extends Controller
             'kode_depo'  => $kodeDepo,
         ]);
 
-        // Perbarui nama tampilan file recovery jika masih placeholder
-        $slug = Str::slug($noPolisi, '_');
-        if ($slug !== '') {
-            foreach ($vehicle->files as $file) {
-                if (str_starts_with($file->original_filename, 'MOBIL_')) {
-                    $ext = pathinfo($file->stored_filename, PATHINFO_EXTENSION);
-                    $extSuffix = $ext !== '' ? ".{$ext}" : '';
-                    $stamp = $file->created_at?->format('YmdHis') ?? now()->format('YmdHis');
-                    $file->update([
-                        'original_filename' => "{$slug}_" . strtoupper($file->type) . "_{$stamp}{$extSuffix}",
-                    ]);
-                }
-            }
+        // Perbarui nama tampilan file agar selalu sesuai dengan No Polisi terbaru
+        foreach ($vehicle->files as $file) {
+            $file->update([
+                'original_filename' => $this->buildVehicleDisplayName($vehicle, $file->type, $file->stored_filename, $file->created_at),
+            ]);
         }
 
         $this->metadata->writeVehicleMeta($vehicle->fresh());
@@ -557,21 +549,28 @@ class VehicleController extends Controller
             ? ($data['expiry_date'] ?: null)
             : null;
 
-        $slug = Str::slug($vehicle->no_polisi, '_') ?: "mobil_{$vehicle->id}";
-        $ext = pathinfo($file->stored_filename, PATHINFO_EXTENSION);
-        $extSuffix = $ext !== '' ? ".{$ext}" : '';
-        $stamp = $file->created_at?->format('YmdHis') ?? now()->format('YmdHis');
-
         $file->update([
             'type'              => $type,
             'expiry_date'       => $expiryDate,
-            'original_filename' => "{$slug}_" . strtoupper($type) . "_{$stamp}{$extSuffix}",
+            'original_filename' => $this->buildVehicleDisplayName($vehicle, $type, $file->stored_filename, $file->created_at),
         ]);
 
         $this->metadata->writeVehicleMeta($vehicle);
 
         return redirect()->route('vehicles.show', $vehicle)
             ->with('success', 'Berkas mobil berhasil diperbarui.');
+    }
+
+    private function buildVehicleDisplayName(Vehicle $vehicle, string $type, string $storedFilename, $createdAt = null): string
+    {
+        $prefix = str_contains($vehicle->no_polisi, 'Perlu Dilengkapi')
+            ? "MOBIL_{$vehicle->id}"
+            : (Str::slug($vehicle->no_polisi, '_') ?: "MOBIL_{$vehicle->id}");
+        $ext = pathinfo($storedFilename, PATHINFO_EXTENSION);
+        $extSuffix = $ext !== '' ? ".{$ext}" : '';
+        $stamp = $createdAt?->format('YmdHis') ?? now()->format('YmdHis');
+
+        return "{$prefix}_" . strtoupper($type) . "_{$stamp}{$extSuffix}";
     }
 
     public function download(VehicleFile $file)

@@ -78,6 +78,8 @@ Route::middleware('depo.unlocked')->group(function () {
 
     Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
     Route::patch('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+    Route::post('/employees/{employee}/files/{type}', [EmployeeController::class, 'uploadFile'])->name('employees.uploadFile');
+    Route::patch('/employees/{employee}/files-reorder', [EmployeeController::class, 'reorderFiles'])->name('employees.reorderFiles');
     Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
 
     Route::patch('/files/{file}', [EmployeeController::class, 'updateFileType'])->name('files.updateType');

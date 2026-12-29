@@ -178,21 +178,6 @@
                                         <img src="{{ isset($link) ? route('vehicles.public.preview', ['link' => $link->token, 'file' => $f]) : route('vehicleFiles.preview', $f) }}" alt="{{ $label }}" class="img-thumbnail d-block mb-1" style="max-width:140px;max-height:100px;" loading="lazy">
                                     @endif
                                     <div class="small text-break">{{ $f->original_filename }}</div>
-                                    @if($isAdminView)
-                                        <form action="{{ route('vehicleFiles.update', $f) }}" method="POST" class="d-flex flex-wrap align-items-center gap-1 mt-1">
-                                            @csrf
-                                            @method('PATCH')
-                                            <select name="type" class="form-select form-select-sm py-0" style="width:auto;font-size:0.75rem;">
-                                                @foreach($allDocTypes as $optVal => $optLabel)
-                                                    <option value="{{ $optVal }}" @selected($f->type === $optVal)>{{ $optLabel }}</option>
-                                                @endforeach
-                                            </select>
-                                            @if(in_array($type, ['stnk', 'kir', 'pajak'], true))
-                                                <input type="date" name="expiry_date" class="form-control form-control-sm py-0" style="width:auto;font-size:0.75rem;" value="{{ $f->expiry_date?->format('Y-m-d') }}">
-                                            @endif
-                                            <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.72rem;">Ubah</button>
-                                        </form>
-                                    @endif
                                 </td>
                                 <td>
                                     @if($type === 'barcode' || str_starts_with($type, 'foto_'))
@@ -211,9 +196,12 @@
                                 </td>
                                 <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
                                 <td class="text-end pe-3">
-                                    <div class="d-inline-flex gap-2 flex-nowrap">
-                                        <button class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ isset($link) ? route('vehicles.public.preview', ['link' => $link->token, 'file' => $f]) : route('vehicleFiles.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
-                                        <a href="{{ isset($link) ? route('vehicles.public.download', ['link' => $link->token, 'file' => $f]) : route('vehicleFiles.download', $f) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i></a>
+                                    <div class="d-inline-flex gap-1 flex-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" title="Preview" onclick="previewFile('{{ isset($link) ? route('vehicles.public.preview', ['link' => $link->token, 'file' => $f]) : route('vehicleFiles.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
+                                        <a href="{{ isset($link) ? route('vehicles.public.download', ['link' => $link->token, 'file' => $f]) : route('vehicleFiles.download', $f) }}" class="btn btn-sm btn-outline-primary" title="Unduh"><i class="bi bi-download"></i></a>
+                                        @if($isAdminView)
+                                            <button type="button" class="btn btn-sm btn-outline-warning" title="Edit jenis / jatuh tempo" onclick="openEditVehicleFile('{{ route('vehicleFiles.update', $f) }}', '{{ $f->type }}', '{{ $f->expiry_date?->format('Y-m-d') ?? '' }}', '{{ e($f->original_filename) }}')"><i class="bi bi-pencil"></i></button>
+                                        @endif
                                     @include('vehicles.partials.delete-file')
                                     </div>
                                 </td>
@@ -280,6 +268,39 @@
 @endsection
 
 @push('scripts')
+@if($isAdminView)
+<div class="modal fade" id="editVehicleFileModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form id="editVehicleFileForm" method="POST" class="modal-content">
+            @csrf
+            @method('PATCH')
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit Berkas Mobil</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small text-muted mb-3 text-break" id="editVehicleFileName"></div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Jenis Berkas</label>
+                    <select name="type" id="editVehicleFileType" class="form-select" required>
+                        @foreach($allDocTypes as $optVal => $optLabel)
+                            <option value="{{ $optVal }}">{{ $optLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-0" id="editVehicleExpiryGroup">
+                    <label class="form-label small fw-semibold">Tanggal Jatuh Tempo</label>
+                    <input type="date" name="expiry_date" id="editVehicleFileExpiry" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 <div class="modal fade" id="previewModal" tabindex="-1">
     <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">
@@ -296,6 +317,29 @@
 </div>
 <script>
 (function(){
+    window.openEditVehicleFile = function(actionUrl, type, expiryDate, fileName){
+        var form = document.getElementById('editVehicleFileForm');
+        var typeEl = document.getElementById('editVehicleFileType');
+        var expEl = document.getElementById('editVehicleFileExpiry');
+        var expGroup = document.getElementById('editVehicleExpiryGroup');
+        if (!form || !typeEl || !expEl) return;
+
+        form.action = actionUrl;
+        document.getElementById('editVehicleFileName').textContent = fileName;
+        typeEl.value = type;
+        expEl.value = expiryDate || '';
+
+        function syncExpiryVisibility(){
+            var needsExpiry = ['stnk', 'kir', 'pajak'].indexOf(typeEl.value) !== -1;
+            expGroup.classList.toggle('d-none', !needsExpiry);
+            if (!needsExpiry) expEl.value = '';
+        }
+        typeEl.onchange = syncExpiryVisibility;
+        syncExpiryVisibility();
+
+        new bootstrap.Modal(document.getElementById('editVehicleFileModal')).show();
+    };
+
     window.toggleVehicleEdit = function(){
         var viewBox = document.getElementById('vehicleViewBox');
         var form = document.getElementById('vehicleEditForm');

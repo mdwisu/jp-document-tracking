@@ -108,81 +108,157 @@
         </div></div>
     </div>
     <div class="col-md-7">
-        <div class="card"><div class="card-body p-0">
-            <table class="table mb-0 align-middle">
-                <thead><tr>
-                    <th class="ps-3">Berkas</th>
-                    <th>Nama File &amp; Jenis</th>
-                    <th>Tanggal Upload</th>
-                    <th>Ukuran</th>
-                    <th></th>
-                </tr></thead>
-                <tbody>
-                    @foreach($typeLabels as $type => $label)
-                        @php($f = $employee->fileOfType($type))
-                        <tr>
-                            <td class="ps-3 fw-semibold">{{ $label }}</td>
-                            @if($f)
-                                <td>
-                                    <div class="small text-break">{{ $f->original_filename }}</div>
-                                    <form action="{{ route('files.updateType', $f) }}" method="POST" class="d-inline-flex align-items-center gap-1 mt-1">
-                                        @csrf
-                                        @method('PATCH')
-                                        <select name="type" class="form-select form-select-sm py-0" style="width:auto;font-size:0.78rem;">
-                                            @foreach($typeLabels as $optVal => $optLabel)
-                                                <option value="{{ $optVal }}" @selected($f->type === $optVal)>{{ $optLabel }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" title="Ubah / tukar jenis berkas">Ubah</button>
-                                    </form>
-                                </td>
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+                <h6 class="text-muted text-uppercase small mb-0">Berkas Karyawan</h6>
+                @if($employee->files->count() > 1 || $extraFiles->isNotEmpty())
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#reorderFilesModal">
+                        <i class="bi bi-arrow-left-right me-1"></i>Tukar Posisi Berkas
+                    </button>
+                @endif
+            </div>
+            <div class="card-body p-0">
+                <table class="table mb-0 align-middle">
+                    <thead><tr>
+                        <th class="ps-3">Berkas</th>
+                        <th>Nama File</th>
+                        <th>Tanggal Upload</th>
+                        <th>Ukuran</th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody>
+                        @foreach($typeLabels as $type => $label)
+                            @php($f = $employee->fileOfType($type))
+                            <tr>
+                                <td class="ps-3 fw-semibold">{{ $label }}</td>
+                                @if($f)
+                                    <td class="small text-break">{{ $f->original_filename }}</td>
+                                    <td class="small text-nowrap">{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
+                                    <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
+                                    <td class="text-end pe-3">
+                                        <div class="d-inline-flex gap-1 flex-nowrap">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" title="Preview" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
+                                            <a href="{{ route('files.download', $f) }}" class="btn btn-sm btn-outline-primary" title="Unduh"><i class="bi bi-download"></i></a>
+                                            <button type="button" class="btn btn-sm btn-outline-warning" title="Ganti file {{ $label }}" onclick="openUploadFileModal('{{ route('employees.uploadFile', [$employee, $type]) }}', '{{ $label }}', true)"><i class="bi bi-upload"></i></button>
+                                        </div>
+                                    </td>
+                                @else
+                                    <td colspan="3" class="text-muted small">Belum ada</td>
+                                    <td class="text-end pe-3">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="openUploadFileModal('{{ route('employees.uploadFile', [$employee, $type]) }}', '{{ $label }}', false)">
+                                            <i class="bi bi-upload me-1"></i>Upload
+                                        </button>
+                                    </td>
+                                @endif
+                            </tr>
+                        @endforeach
+                        @foreach($extraFiles as $f)
+                            <tr class="table-warning">
+                                <td class="ps-3 fw-semibold">Lainnya</td>
+                                <td class="small text-break">{{ $f->original_filename }}</td>
                                 <td class="small text-nowrap">{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
                                 <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
                                 <td class="text-end pe-3">
-                                    <div class="d-inline-flex gap-2 flex-nowrap">
-                                        <button class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
-                                        <a href="{{ route('files.download', $f) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i></a>
+                                    <div class="d-inline-flex gap-1 flex-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" title="Preview" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
+                                        <a href="{{ route('files.download', $f) }}" class="btn btn-sm btn-outline-primary" title="Unduh"><i class="bi bi-download"></i></a>
                                     </div>
                                 </td>
-                            @else
-                                <td colspan="4" class="text-muted">Belum ada</td>
-                            @endif
-                        </tr>
-                    @endforeach
-                    @foreach($extraFiles as $f)
-                        <tr class="table-warning">
-                            <td class="ps-3 fw-semibold">Lainnya</td>
-                            <td>
-                                <div class="small text-break">{{ $f->original_filename }}</div>
-                                <form action="{{ route('files.updateType', $f) }}" method="POST" class="d-inline-flex align-items-center gap-1 mt-1">
-                                    @csrf
-                                    @method('PATCH')
-                                    <select name="type" class="form-select form-select-sm py-0" style="width:auto;font-size:0.78rem;">
-                                        @foreach($typeLabels as $optVal => $optLabel)
-                                            <option value="{{ $optVal }}">{{ $optLabel }}</option>
-                                        @endforeach
-                                    </select>
-                                    <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;">Tetapkan</button>
-                                </form>
-                            </td>
-                            <td class="small text-nowrap">{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
-                            <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
-                            <td class="text-end pe-3">
-                                <div class="d-inline-flex gap-2 flex-nowrap">
-                                    <button class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
-                                    <a href="{{ route('files.download', $f) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i></a>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div></div>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 @endsection
 
 @push('scripts')
+<div class="modal fade" id="uploadFileModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form id="uploadFileForm" method="POST" enctype="multipart/form-data" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h6 class="modal-title" id="uploadFileModalTitle">Upload Berkas</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2" id="uploadFileModalHint"></p>
+                <label class="form-label small fw-semibold">Pilih File (PDF / JPG / PNG, maks. 20 MB)</label>
+                <input type="file" name="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" required>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Simpan Berkas</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if($employee->files->count() > 1 || $extraFiles->isNotEmpty())
+<div class="modal fade" id="reorderFilesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form action="{{ route('employees.reorderFiles', $employee) }}" method="POST" id="reorderFilesForm" class="modal-content">
+            @csrf
+            @method('PATCH')
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-arrow-left-right me-2"></i>Tukar Posisi Berkas</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Gunakan ini jika hasil recovery menempatkan file di slot yang salah (misalnya scan KTP masuk ke slot KK). Pastikan setiap berkas memakai jenis yang berbeda.
+                </p>
+                <div class="alert alert-danger py-2 small d-none" id="reorderDuplicateAlert">
+                    Ada jenis berkas yang dipilih lebih dari sekali. Pastikan setiap baris memakai jenis berbeda.
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr>
+                            <th>Preview</th>
+                            <th>Info File</th>
+                            <th style="width:200px;">Jenis Berkas</th>
+                        </tr></thead>
+                        <tbody>
+                            @foreach($employee->files->sortBy('created_at') as $rf)
+                                @php($isImg = preg_match('/\.(jpg|jpeg|png|gif|webp)$/i', $rf->stored_filename))
+                                <tr>
+                                    <td style="width:96px;">
+                                        @if($isImg)
+                                            <img src="{{ route('files.preview', $rf) }}" alt="preview" class="img-thumbnail" style="max-width:84px;max-height:60px;cursor:pointer;" loading="lazy" onclick="previewFile('{{ route('files.preview', $rf) }}', '{{ $rf->original_filename }}')">
+                                        @else
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ route('files.preview', $rf) }}', '{{ $rf->original_filename }}')">
+                                                <i class="bi bi-file-earmark-pdf me-1"></i>Lihat
+                                            </button>
+                                        @endif
+                                    </td>
+                                    <td class="small">
+                                        <div class="fw-semibold">{{ $typeLabels[$rf->type] ?? $rf->type }} <span class="text-muted fw-normal">({{ $rf->file_size_formatted }})</span></div>
+                                        <div class="text-muted text-break" style="font-size:0.75rem;">{{ $rf->stored_filename }}</div>
+                                    </td>
+                                    <td>
+                                        <select name="types[{{ $rf->id }}]" class="form-select form-select-sm reorder-type-select" required>
+                                            @foreach($typeLabels as $optVal => $optLabel)
+                                                <option value="{{ $optVal }}" @selected($rf->type === $optVal)>{{ $optLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan Susunan</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 <script>
 function toggleEmployeeEdit() {
     var viewBox = document.getElementById('employeeViewBox');
@@ -192,6 +268,29 @@ function toggleEmployeeEdit() {
     form.classList.toggle('d-none', !editing);
     viewBox.classList.toggle('d-none', editing);
     label.textContent = editing ? 'Tutup Edit' : 'Edit Data';
+}
+
+function openUploadFileModal(actionUrl, label, isReplace) {
+    document.getElementById('uploadFileForm').action = actionUrl;
+    document.getElementById('uploadFileModalTitle').textContent = (isReplace ? 'Ganti Berkas ' : 'Upload Berkas ') + label;
+    document.getElementById('uploadFileModalHint').textContent = isReplace
+        ? 'File lama untuk ' + label + ' akan diganti dengan file baru yang Anda unggah.'
+        : 'Unggah file untuk melengkapi berkas ' + label + '.';
+    document.querySelector('#uploadFileForm input[type="file"]').value = '';
+    new bootstrap.Modal(document.getElementById('uploadFileModal')).show();
+}
+
+var reorderForm = document.getElementById('reorderFilesForm');
+if (reorderForm) {
+    reorderForm.addEventListener('submit', function(e) {
+        var selects = reorderForm.querySelectorAll('.reorder-type-select');
+        var values = Array.from(selects).map(function(s) { return s.value; });
+        var hasDup = new Set(values).size !== values.length;
+        document.getElementById('reorderDuplicateAlert').classList.toggle('d-none', !hasDup);
+        if (hasDup) {
+            e.preventDefault();
+        }
+    });
 }
 </script>
 <div class="modal fade" id="previewModal" tabindex="-1">
