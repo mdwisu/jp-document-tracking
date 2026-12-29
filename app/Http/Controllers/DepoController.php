@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Depo;
+use App\Services\StorageMetadataService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class DepoController extends Controller
 {
+    public function __construct(private readonly StorageMetadataService $metadata)
+    {
+    }
     public function index(Request $request)
     {
         $depos = Depo::withCount('employees')->orderBy('name')->get();
@@ -25,21 +29,33 @@ class DepoController extends Controller
     {
         $data = $request->validate([
             'name'     => 'required|string|max:100',
-            'password' => 'required|string|min:4',
+            'password' => 'nullable|string|min:4',
         ]);
 
-        Depo::create($data);
+        $depo = Depo::create([
+            'name'     => $data['name'],
+            'password' => filled($data['password'] ?? null) ? $data['password'] : null,
+        ]);
+        $this->metadata->writeDepoMeta($depo);
 
         return redirect()->route('depos.index')->with('success', "Depo \"{$data['name']}\" berhasil dibuat.");
     }
 
     public function unlockForm(Depo $depo)
     {
+        if (! $depo->hasPassword()) {
+            return redirect()->route('depos.show', $depo);
+        }
+
         return view('depos.unlock', compact('depo'));
     }
 
     public function unlock(Request $request, Depo $depo)
     {
+        if (! $depo->hasPassword()) {
+            return redirect()->route('depos.show', $depo);
+        }
+
         $request->validate(['password' => 'required|string']);
 
         $input = $request->input('password');
@@ -59,8 +75,35 @@ class DepoController extends Controller
         return redirect()->route('depos.show', $depo);
     }
 
+    public function update(Request $request, Depo $depo)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+        ]);
+
+        $depo->update(['name' => $data['name']]);
+        $this->metadata->writeDepoMeta($depo->fresh());
+
+        return back()->with('success', "Nama depo berhasil diubah menjadi \"{$data['name']}\".");
+    }
+
     public function updatePassword(Request $request, Depo $depo)
     {
+        if (! $depo->hasPassword()) {
+            $data = $request->validate([
+                'new_password' => 'required|string|min:4|confirmed',
+            ]);
+
+            $depo->update(['password' => $data['new_password']]);
+            $this->metadata->writeDepoMeta($depo->fresh());
+
+            $unlocked = $request->session()->get('unlocked_depos', []);
+            $unlocked[] = $depo->id;
+            $request->session()->put('unlocked_depos', array_values(array_unique($unlocked)));
+
+            return back()->with('success', 'Password depo berhasil dibuat.');
+        }
+
         $data = $request->validate([
             'current_password' => 'required|string',
             'new_password'      => 'required|string|min:4|confirmed',
@@ -75,6 +118,7 @@ class DepoController extends Controller
         }
 
         $depo->update(['password' => $data['new_password']]);
+        $this->metadata->writeDepoMeta($depo->fresh());
 
         return back()->with('success', 'Password depo berhasil diganti.');
     }

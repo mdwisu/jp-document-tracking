@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Depo;
 use App\Models\Employee;
+use App\Services\StorageRecoveryService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -43,6 +44,22 @@ class TrashController extends Controller
             ->get();
 
         return view('trash.index', compact('depos', 'employees'));
+    }
+
+    public function syncStorage(StorageRecoveryService $service)
+    {
+        $summary = $service->sync();
+
+        $msg = sprintf(
+            'Sinkronisasi selesai: +%d depo, +%d karyawan, +%d berkas karyawan, +%d mobil, +%d berkas mobil.',
+            $summary['depos_created'],
+            $summary['employees_created'],
+            $summary['employee_files_created'],
+            $summary['vehicles_created'],
+            $summary['vehicle_files_created']
+        );
+
+        return redirect()->route('trash.index')->with('success', $msg);
     }
 
     public function restoreDepo(int $id)

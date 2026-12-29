@@ -51,14 +51,21 @@
 
         <div class="card">
             <div class="card-body">
-                <h6 class="text-muted text-uppercase small mb-3"><i class="bi bi-key me-1"></i>Ganti Password</h6>
+                <h6 class="text-muted text-uppercase small mb-3">
+                    <i class="bi bi-key me-1"></i>{{ $hasPassword ? 'Ganti Password' : 'Atur Password' }}
+                    @if(! $hasPassword)
+                        <span class="badge bg-info-subtle text-info ms-1">Belum diset</span>
+                    @endif
+                </h6>
                 <form action="{{ route('vehicles.updatePassword') }}" method="POST">
                     @csrf
-                    <div class="mb-3">
-                        <label class="form-label">Password Lama</label>
-                        <input type="password" name="current_password" class="form-control @error('current_password') is-invalid @enderror" required>
-                        @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
+                    @if($hasPassword)
+                        <div class="mb-3">
+                            <label class="form-label">Password Lama</label>
+                            <input type="password" name="current_password" class="form-control @error('current_password') is-invalid @enderror" placeholder="Password lama atau master password" required>
+                            @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                    @endif
                     <div class="mb-3">
                         <label class="form-label">Password Baru</label>
                         <input type="password" name="new_password" class="form-control @error('new_password') is-invalid @enderror" minlength="4" required>
@@ -68,7 +75,7 @@
                         <label class="form-label">Konfirmasi Password Baru</label>
                         <input type="password" name="new_password_confirmation" class="form-control" minlength="4" required>
                     </div>
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Simpan Password Baru</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>{{ $hasPassword ? 'Simpan Password Baru' : 'Set Password' }}</button>
                 </form>
             </div>
         </div>

@@ -16,10 +16,15 @@ class VehicleSetting extends Model
         'password_hash' => 'hashed',
     ];
 
+    public function hasPassword(): bool
+    {
+        return filled($this->getRawOriginal('password_hash'));
+    }
+
     public static function current(): self
     {
         return static::first() ?? static::create([
-            'password_hash' => Str::random(12),
+            'password_hash' => null,
             'create_token'  => Str::random(40),
         ]);
     }

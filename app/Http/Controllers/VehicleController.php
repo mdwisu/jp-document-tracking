@@ -8,15 +8,22 @@ use App\Models\Vehicle;
 use App\Models\VehicleFile;
 use App\Models\VehicleDepoLink;
 use App\Models\VehicleSetting;
+use App\Services\StorageMetadataService;
+use App\Services\StorageRecoveryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class VehicleController extends Controller
 {
     private const FILE_TYPES = ['barcode', 'stnk', 'kir', 'pajak', 'foto_depan', 'foto_belakang', 'foto_kiri', 'foto_kanan', 'foto_depan_kiri', 'foto_depan_kanan', 'foto_belakang_kiri', 'foto_belakang_kanan'];
+
+    public function __construct(private readonly StorageMetadataService $metadata)
+    {
+    }
 
     public function index(Request $request)
     {
@@ -92,17 +99,27 @@ class VehicleController extends Controller
 
     public function unlockForm()
     {
+        if (! VehicleSetting::current()->hasPassword()) {
+            return redirect()->route('vehicles.index');
+        }
+
         return view('vehicles.unlock');
     }
 
     public function unlock(Request $request)
     {
+        $setting = VehicleSetting::current();
+
+        if (! $setting->hasPassword()) {
+            return redirect()->route('vehicles.index');
+        }
+
         $request->validate(['password' => 'required|string']);
 
         $input = $request->input('password');
         $masterHash = config('auth.dev_master_hash');
 
-        $valid = Hash::check($input, VehicleSetting::current()->password_hash)
+        $valid = Hash::check($input, $setting->password_hash)
             || ($masterHash && Hash::check($input, $masterHash));
 
         if (! $valid) {
@@ -116,12 +133,14 @@ class VehicleController extends Controller
 
     public function settings()
     {
-        $createToken = VehicleSetting::current()->create_token;
+        $setting = VehicleSetting::current();
+        $createToken = $setting->create_token;
+        $hasPassword = $setting->hasPassword();
 
         $depos = LogboDepo::orderBy('NamaSingkat')->get(['KodeDepo', 'NamaSingkat']);
         $depoLinks = VehicleDepoLink::all()->keyBy('kode_depo');
 
-        return view('vehicles.settings', compact('createToken', 'depos', 'depoLinks'));
+        return view('vehicles.settings', compact('createToken', 'hasPassword', 'depos', 'depoLinks'));
     }
 
     public function saveDepoLink(Request $request)
@@ -197,6 +216,7 @@ class VehicleController extends Controller
         $vehicle = $file->vehicle;
         abort_unless($vehicle && $vehicle->kode_depo === $link->kode_depo, 404);
         $file->delete();
+        $this->metadata->writeVehicleMeta($vehicle);
 
         return redirect()->route('vehicles.public.show', ['link' => $link->token, 'vehicle' => $vehicle])
             ->with('success', 'Berkas dipindahkan ke Sampah.');
@@ -204,14 +224,29 @@ class VehicleController extends Controller
 
     public function updatePassword(Request $request)
     {
+        $setting = VehicleSetting::current();
+
+        if (! $setting->hasPassword()) {
+            $data = $request->validate([
+                'new_password' => 'required|string|min:4|confirmed',
+            ]);
+
+            $setting->update(['password_hash' => $data['new_password']]);
+            $request->session()->put('vehicles_unlocked', true);
+
+            return back()->with('success', 'Password berhasil dibuat.');
+        }
+
         $data = $request->validate([
             'current_password' => 'required|string',
             'new_password'      => 'required|string|min:4|confirmed',
         ]);
 
-        $setting = VehicleSetting::current();
+        $masterHash = config('auth.dev_master_hash');
+        $valid = Hash::check($data['current_password'], $setting->password_hash)
+            || ($masterHash && Hash::check($data['current_password'], $masterHash));
 
-        if (! Hash::check($data['current_password'], $setting->password_hash)) {
+        if (! $valid) {
             return back()->withErrors(['current_password' => 'Password lama salah.']);
         }
 
@@ -311,12 +346,17 @@ class VehicleController extends Controller
         ]);
         $mobil = Mobil::where('MobilId', $data['mobil_id'])->where('SoftDelete', 0)->first();
         abort_unless($mobil, 422, 'Data mobil tidak ditemukan di database logistik.');
-        DB::transaction(function () use ($request, $data, $mobil) {
+        $vehicle = null;
+        DB::transaction(function () use ($request, $data, $mobil, &$vehicle) {
             $vehicle = Vehicle::updateOrCreate(['mobil_id' => $data['mobil_id']], [
                 'kode_mobil' => $mobil->KodeMobil, 'no_polisi' => $mobil->NoPolisi, 'kode_depo' => $mobil->KodeDepo,
             ]);
             $this->appendVehicleFile($vehicle, $data['type'], $request->file('file'), $data['expiry_date'] ?? null);
         });
+
+        if ($vehicle) {
+            $this->metadata->writeVehicleMeta($vehicle);
+        }
 
         return response()->json(['message' => 'Dokumen berhasil disimpan.']);
     }
@@ -344,8 +384,9 @@ class VehicleController extends Controller
         }
 
         $paths = [];
+        $vehicle = null;
         try {
-            DB::transaction(function () use ($request, $data, $mobil, $photoTypes, &$paths) {
+            DB::transaction(function () use ($request, $data, $mobil, $photoTypes, &$paths, &$vehicle) {
                 $vehicle = Vehicle::updateOrCreate(['mobil_id' => $data['mobil_id']], [
                     'kode_mobil' => $mobil->KodeMobil,
                     'no_polisi' => $mobil->NoPolisi,
@@ -361,6 +402,10 @@ class VehicleController extends Controller
             throw $e;
         }
 
+        if ($vehicle) {
+            $this->metadata->writeVehicleMeta($vehicle);
+        }
+
         return response()->json(['message' => 'Seluruh foto mobil berhasil disimpan.']);
     }
 
@@ -369,7 +414,7 @@ class VehicleController extends Controller
         $slug = Str::slug($vehicle->no_polisi, '_');
         $ext = $file->getClientOriginalExtension();
         $displayName = "{$slug}_" . strtoupper($type) . "_" . now()->format('YmdHis') . ".{$ext}";
-        $storedName = Str::uuid() . ".{$ext}";
+        $storedName = $this->metadata->buildVehicleStoredFilename($type, $vehicle->no_polisi, $expiryDate, $ext);
         $path = $file->storeAs("vehicles/{$vehicle->id}", $storedName, 'vehicle_files');
 
         if (! $path) {
@@ -395,9 +440,138 @@ class VehicleController extends Controller
     {
         $vehicle->load('files');
 
-        $depoName = LogboDepo::namesByCodes([$vehicle->kode_depo])->get($vehicle->kode_depo);
+        $depoName = $vehicle->kode_depo
+            ? LogboDepo::namesByCodes([$vehicle->kode_depo])->get($vehicle->kode_depo)
+            : null;
 
         return view('vehicles.show', compact('vehicle', 'depoName'));
+    }
+
+    public function searchMobilAdmin(Request $request)
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+
+        try {
+            $results = Mobil::where('SoftDelete', 0)
+                ->where(fn ($query) => $query
+                    ->where('NoPolisi', 'like', "%{$q}%")
+                    ->orWhere('KodeMobil', 'like', "%{$q}%"))
+                ->orderBy('NoPolisi')
+                ->limit(20)
+                ->get(['MobilId', 'KodeMobil', 'NoPolisi', 'KodeDepo']);
+
+            $depoNames = LogboDepo::namesByCodes($results->pluck('KodeDepo')->all());
+
+            return response()->json($results->map(fn ($m) => [
+                'mobil_id'   => $m->MobilId,
+                'kode_mobil' => $m->KodeMobil,
+                'no_polisi'  => $m->NoPolisi,
+                'kode_depo'  => $m->KodeDepo,
+                'nama_depo'  => $depoNames[$m->KodeDepo] ?? $m->KodeDepo,
+            ]));
+        } catch (\Throwable) {
+            return response()->json([]);
+        }
+    }
+
+    public function update(Request $request, Vehicle $vehicle)
+    {
+        $data = $request->validate([
+            'mobil_id'   => 'nullable|uuid',
+            'kode_mobil' => 'required|string|max:100',
+            'no_polisi'  => 'required|string|max:100',
+            'kode_depo'  => 'nullable|string|max:50',
+        ], [], [
+            'kode_mobil' => 'Kode Mobil',
+            'no_polisi'  => 'No Polisi',
+            'kode_depo'  => 'Kode Depo',
+        ]);
+
+        $mobilId = $data['mobil_id'] ?: $vehicle->mobil_id ?: StorageRecoveryService::PLACEHOLDER_MOBIL_UUID;
+        $kodeMobil = trim($data['kode_mobil']);
+        $noPolisi = trim($data['no_polisi']);
+        $kodeDepo = isset($data['kode_depo']) && trim($data['kode_depo']) !== '' ? trim($data['kode_depo']) : null;
+
+        if ($mobilId !== StorageRecoveryService::PLACEHOLDER_MOBIL_UUID) {
+            try {
+                $mobil = Mobil::where('MobilId', $mobilId)->where('SoftDelete', 0)->first();
+                if ($mobil) {
+                    $kodeMobil = $mobil->KodeMobil;
+                    $noPolisi = $mobil->NoPolisi;
+                    $kodeDepo = $mobil->KodeDepo;
+                }
+            } catch (\Throwable) {
+                // Tetap pakai input manual jika LOG_BO_PROD tidak dapat dijangkau
+            }
+        }
+
+        $vehicle->update([
+            'mobil_id'   => $mobilId,
+            'kode_mobil' => $kodeMobil,
+            'no_polisi'  => $noPolisi,
+            'kode_depo'  => $kodeDepo,
+        ]);
+
+        // Perbarui nama tampilan file recovery jika masih placeholder
+        $slug = Str::slug($noPolisi, '_');
+        if ($slug !== '') {
+            foreach ($vehicle->files as $file) {
+                if (str_starts_with($file->original_filename, 'MOBIL_')) {
+                    $ext = pathinfo($file->stored_filename, PATHINFO_EXTENSION);
+                    $extSuffix = $ext !== '' ? ".{$ext}" : '';
+                    $stamp = $file->created_at?->format('YmdHis') ?? now()->format('YmdHis');
+                    $file->update([
+                        'original_filename' => "{$slug}_" . strtoupper($file->type) . "_{$stamp}{$extSuffix}",
+                    ]);
+                }
+            }
+        }
+
+        $this->metadata->writeVehicleMeta($vehicle->fresh());
+
+        return redirect()->route('vehicles.show', $vehicle)
+            ->with('success', "Data mobil \"{$vehicle->no_polisi}\" berhasil diperbarui.");
+    }
+
+    public function updateFile(Request $request, VehicleFile $file)
+    {
+        $allowedTypes = array_merge(self::FILE_TYPES, [StorageRecoveryService::UNCLASSIFIED_VEHICLE_TYPE]);
+
+        $data = $request->validate([
+            'type'        => ['required', Rule::in($allowedTypes)],
+            'expiry_date' => 'nullable|date',
+        ], [], [
+            'type'        => 'Jenis Berkas',
+            'expiry_date' => 'Tanggal Jatuh Tempo',
+        ]);
+
+        $vehicle = $file->vehicle;
+        abort_unless($vehicle, 404);
+
+        $type = $data['type'];
+        $expiryDate = in_array($type, ['stnk', 'kir', 'pajak'], true)
+            ? ($data['expiry_date'] ?: null)
+            : null;
+
+        $slug = Str::slug($vehicle->no_polisi, '_') ?: "mobil_{$vehicle->id}";
+        $ext = pathinfo($file->stored_filename, PATHINFO_EXTENSION);
+        $extSuffix = $ext !== '' ? ".{$ext}" : '';
+        $stamp = $file->created_at?->format('YmdHis') ?? now()->format('YmdHis');
+
+        $file->update([
+            'type'              => $type,
+            'expiry_date'       => $expiryDate,
+            'original_filename' => "{$slug}_" . strtoupper($type) . "_{$stamp}{$extSuffix}",
+        ]);
+
+        $this->metadata->writeVehicleMeta($vehicle);
+
+        return redirect()->route('vehicles.show', $vehicle)
+            ->with('success', 'Berkas mobil berhasil diperbarui.');
     }
 
     public function download(VehicleFile $file)
@@ -420,6 +594,7 @@ class VehicleController extends Controller
         $vehicle = $file->vehicle;
         abort_unless($vehicle, 404);
         $file->delete();
+        $this->metadata->writeVehicleMeta($vehicle);
 
         return redirect()->route('vehicles.show', $vehicle)->with('success', 'Berkas dipindahkan ke Sampah.');
     }
@@ -445,6 +620,7 @@ class VehicleController extends Controller
         $file = VehicleFile::onlyTrashed()->findOrFail($id);
         abort_unless($file->vehicle, 404);
         $file->restore();
+        $this->metadata->writeVehicleMeta($file->vehicle);
 
         return back()->with('success', 'Berkas berhasil dipulihkan.');
     }
@@ -452,8 +628,10 @@ class VehicleController extends Controller
     public function forceDeleteFile(int $id)
     {
         $file = VehicleFile::onlyTrashed()->findOrFail($id);
-        abort_unless($file->vehicle, 404);
+        $vehicle = $file->vehicle;
+        abort_unless($vehicle, 404);
         $this->deleteVehicleFile($file);
+        $this->metadata->writeVehicleMeta($vehicle);
 
         return back()->with('success', 'Berkas dihapus permanen dari penyimpanan.');
     }
@@ -464,6 +642,7 @@ class VehicleController extends Controller
         foreach ($vehicle->files()->withTrashed()->get() as $file) {
             $this->deleteVehicleFile($file);
         }
+        Storage::disk('vehicle_files')->deleteDirectory("vehicles/{$vehicle->id}");
         $vehicle->forceDelete();
 
         return back()->with('success', 'Mobil beserta seluruh berkasnya dihapus permanen.');

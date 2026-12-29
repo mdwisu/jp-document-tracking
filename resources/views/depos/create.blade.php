@@ -14,9 +14,9 @@
                         <input type="text" name="name" class="form-control" value="{{ old('name') }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Password Depo</label>
-                        <input type="password" name="password" class="form-control" minlength="4" required>
-                        <div class="form-text">Minimal 4 karakter. Dipakai untuk membuka folder depo ini.</div>
+                        <label class="form-label">Password Depo <span class="text-muted fw-normal">(Opsional)</span></label>
+                        <input type="password" name="password" class="form-control" minlength="4">
+                        <div class="form-text">Kosongkan jika ingin dibuka tanpa password dulu (bisa diset kapan saja di halaman depo). Minimal 4 karakter jika diisi.</div>
                     </div>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Simpan</button>
                 </form>

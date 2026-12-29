@@ -32,6 +32,10 @@ class EnsureDepoUnlocked
             abort(404);
         }
 
+        if (! $depo->hasPassword()) {
+            return $next($request);
+        }
+
         $unlocked = $request->session()->get('unlocked_depos', []);
 
         if (! in_array($depo->id, $unlocked, true)) {

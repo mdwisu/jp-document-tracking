@@ -42,6 +42,11 @@ class Depo extends Model
         });
     }
 
+    public function hasPassword(): bool
+    {
+        return filled($this->getRawOriginal('password'));
+    }
+
     public function employees(): HasMany
     {
         return $this->hasMany(Employee::class);

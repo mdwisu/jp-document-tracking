@@ -2,8 +2,25 @@
 
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0"><i class="bi bi-trash3 me-2"></i>Sampah</h4>
+    <h4 class="mb-0"><i class="bi bi-trash3 me-2"></i>Pemulihan & Sampah</h4>
     <a href="{{ route('depos.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali</a>
+</div>
+
+<div class="card mb-4 border-primary-subtle">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h6 class="fw-semibold mb-1"><i class="bi bi-hdd-stack me-1 text-primary"></i>Sinkronkan File dari Storage</h6>
+            <p class="text-muted small mb-0">
+                Pindai folder <code>storage/app/private/depos</code> dan <code>vehicles</code> lalu tampilkan semua berkas yang belum ada di database agar bisa dilihat &amp; diedit. Record yang sudah ada tidak akan ditimpa.
+            </p>
+        </div>
+        <form action="{{ route('trash.syncStorage') }}" method="POST" onsubmit="return confirm('Pindai folder storage/app/private dan masukkan data yang belum ada ke database?');">
+            @csrf
+            <button class="btn btn-primary btn-sm text-nowrap">
+                <i class="bi bi-arrow-repeat me-1"></i>Sinkronkan Sekarang
+            </button>
+        </form>
+    </div>
 </div>
 
 <h6 class="text-muted text-uppercase small mb-2">Depo Terhapus</h6>

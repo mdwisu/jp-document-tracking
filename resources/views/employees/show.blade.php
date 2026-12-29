@@ -9,19 +9,36 @@
     </ol>
 </nav>
 
+@php
+    $needsCompletion = $employee->ktp_number === '-' || str_contains($employee->name, 'Perlu Dilengkapi');
+    $openEdit = $errors->any() || $needsCompletion;
+    $typeLabels = ['ktp' => 'KTP', 'kk' => 'KK', 'penjamin' => 'Formulir Penjamin', 'ijazah' => 'Ijazah Terakhir'];
+    $extraFiles = $employee->files->reject(fn ($f) => array_key_exists($f->type, $typeLabels));
+@endphp
+
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0"><i class="bi bi-person-vcard me-2"></i>{{ $employee->name }}</h4>
-    <form action="{{ route('employees.destroy', $employee) }}" method="POST" onsubmit="return confirm('Hapus karyawan ini beserta berkasnya?');">
-        @csrf @method('DELETE')
-        <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
-    </form>
+    <h4 class="mb-0">
+        <i class="bi bi-person-vcard me-2"></i>{{ $employee->name }}
+        @if($needsCompletion)
+            <span class="badge bg-warning-subtle text-warning fs-6 align-middle ms-1">Perlu Dilengkapi</span>
+        @endif
+    </h4>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="toggleEditBtn" onclick="toggleEmployeeEdit()">
+            <i class="bi bi-pencil-square me-1"></i><span id="toggleEditLabel">{{ $openEdit ? 'Tutup Edit' : 'Edit Data' }}</span>
+        </button>
+        <form action="{{ route('employees.destroy', $employee) }}" method="POST" onsubmit="return confirm('Hapus karyawan ini beserta berkasnya?');">
+            @csrf @method('DELETE')
+            <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Hapus</button>
+        </form>
+    </div>
 </div>
 
 <div class="row g-3">
     <div class="col-md-5">
         <div class="card"><div class="card-body">
             <h6 class="text-muted text-uppercase small mb-3">Data Diri</h6>
-            <dl class="row mb-0">
+            <dl class="row mb-0 {{ $openEdit ? 'd-none' : '' }}" id="employeeViewBox">
                 <dt class="col-5">Nama (KTP)</dt><dd class="col-7">{{ $employee->name }}</dd>
                 <dt class="col-5">Nomor KTP</dt><dd class="col-7">{{ $employee->ktp_number }}</dd>
                 <dt class="col-5">Nomor KK</dt><dd class="col-7">{{ $employee->kk_number }}</dd>
@@ -33,6 +50,61 @@
                 <dt class="col-5">Divisi</dt><dd class="col-7">{{ $employee->divisi ?? '-' }}</dd>
                 <dt class="col-5">No. Rekening</dt><dd class="col-7">{{ $employee->no_rekening ?? '-' }}</dd>
             </dl>
+
+            <form action="{{ route('employees.update', $employee) }}" method="POST" id="employeeEditForm" class="{{ $openEdit ? '' : 'd-none' }}">
+                @csrf
+                @method('PATCH')
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Nama (sesuai KTP) <span class="text-danger">*</span></label>
+                    <input type="text" name="name" class="form-control form-control-sm" value="{{ old('name', str_contains($employee->name, 'Perlu Dilengkapi') ? '' : $employee->name) }}" placeholder="Nama lengkap karyawan" maxlength="150" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Nomor KTP (16 digit)</label>
+                    <input type="text" name="ktp_number" class="form-control form-control-sm" value="{{ old('ktp_number', $employee->ktp_number === '-' ? '' : $employee->ktp_number) }}" placeholder="16 digit NIK (opsional saat melengkapi)" maxlength="16" inputmode="numeric">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Nomor KK (16 digit)</label>
+                    <input type="text" name="kk_number" class="form-control form-control-sm" value="{{ old('kk_number', $employee->kk_number === '-' ? '' : $employee->kk_number) }}" placeholder="16 digit No. KK" maxlength="16" inputmode="numeric">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Alamat</label>
+                    <textarea name="address" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Alamat sesuai KTP">{{ old('address', $employee->address === '-' ? '' : $employee->address) }}</textarea>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">No. HP / WA</label>
+                        <input type="text" name="phone" class="form-control form-control-sm" value="{{ old('phone', $employee->phone === '-' ? '' : $employee->phone) }}" placeholder="08xxxxxxxxxx" maxlength="15" inputmode="numeric">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Email</label>
+                        <input type="email" name="email" class="form-control form-control-sm" value="{{ old('email', $employee->email === '-' ? '' : $employee->email) }}" placeholder="email@contoh.com" maxlength="150">
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Mulai Kerja</label>
+                        <input type="date" name="tanggal_mulai_kerja" class="form-control form-control-sm" value="{{ old('tanggal_mulai_kerja', $employee->tanggal_mulai_kerja?->format('Y-m-d')) }}">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">No. Rekening</label>
+                        <input type="text" name="no_rekening" class="form-control form-control-sm" value="{{ old('no_rekening', $employee->no_rekening) }}" maxlength="50">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Jabatan</label>
+                        <input type="text" name="jabatan" class="form-control form-control-sm" value="{{ old('jabatan', $employee->jabatan) }}" maxlength="150">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold mb-1">Divisi</label>
+                        <input type="text" name="divisi" class="form-control form-control-sm" value="{{ old('divisi', $employee->divisi) }}" maxlength="150">
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan Perubahan</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleEmployeeEdit()">Batal</button>
+                </div>
+            </form>
         </div></div>
     </div>
     <div class="col-md-7">
@@ -40,20 +112,32 @@
             <table class="table mb-0 align-middle">
                 <thead><tr>
                     <th class="ps-3">Berkas</th>
-                    <th>Nama File</th>
+                    <th>Nama File &amp; Jenis</th>
                     <th>Tanggal Upload</th>
                     <th>Ukuran</th>
                     <th></th>
                 </tr></thead>
                 <tbody>
-                    @foreach(['ktp' => 'KTP', 'kk' => 'KK', 'penjamin' => 'Formulir Penjamin', 'ijazah' => 'Ijazah Terakhir'] as $type => $label)
+                    @foreach($typeLabels as $type => $label)
                         @php($f = $employee->fileOfType($type))
                         <tr>
                             <td class="ps-3 fw-semibold">{{ $label }}</td>
                             @if($f)
-                                <td>{{ $f->original_filename }}</td>
-                                <td>{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
-                                <td>{{ $f->file_size_formatted }}</td>
+                                <td>
+                                    <div class="small text-break">{{ $f->original_filename }}</div>
+                                    <form action="{{ route('files.updateType', $f) }}" method="POST" class="d-inline-flex align-items-center gap-1 mt-1">
+                                        @csrf
+                                        @method('PATCH')
+                                        <select name="type" class="form-select form-select-sm py-0" style="width:auto;font-size:0.78rem;">
+                                            @foreach($typeLabels as $optVal => $optLabel)
+                                                <option value="{{ $optVal }}" @selected($f->type === $optVal)>{{ $optLabel }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;" title="Ubah / tukar jenis berkas">Ubah</button>
+                                    </form>
+                                </td>
+                                <td class="small text-nowrap">{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
+                                <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
                                 <td class="text-end pe-3">
                                     <div class="d-inline-flex gap-2 flex-nowrap">
                                         <button class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
@@ -65,6 +149,32 @@
                             @endif
                         </tr>
                     @endforeach
+                    @foreach($extraFiles as $f)
+                        <tr class="table-warning">
+                            <td class="ps-3 fw-semibold">Lainnya</td>
+                            <td>
+                                <div class="small text-break">{{ $f->original_filename }}</div>
+                                <form action="{{ route('files.updateType', $f) }}" method="POST" class="d-inline-flex align-items-center gap-1 mt-1">
+                                    @csrf
+                                    @method('PATCH')
+                                    <select name="type" class="form-select form-select-sm py-0" style="width:auto;font-size:0.78rem;">
+                                        @foreach($typeLabels as $optVal => $optLabel)
+                                            <option value="{{ $optVal }}">{{ $optLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;">Tetapkan</button>
+                                </form>
+                            </td>
+                            <td class="small text-nowrap">{{ $f->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
+                            <td class="small text-nowrap">{{ $f->file_size_formatted }}</td>
+                            <td class="text-end pe-3">
+                                <div class="d-inline-flex gap-2 flex-nowrap">
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="previewFile('{{ route('files.preview', $f) }}', '{{ $f->original_filename }}')"><i class="bi bi-eye"></i></button>
+                                    <a href="{{ route('files.download', $f) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i></a>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
         </div></div>
@@ -73,6 +183,17 @@
 @endsection
 
 @push('scripts')
+<script>
+function toggleEmployeeEdit() {
+    var viewBox = document.getElementById('employeeViewBox');
+    var form = document.getElementById('employeeEditForm');
+    var label = document.getElementById('toggleEditLabel');
+    var editing = form.classList.contains('d-none');
+    form.classList.toggle('d-none', !editing);
+    viewBox.classList.toggle('d-none', editing);
+    label.textContent = editing ? 'Tutup Edit' : 'Edit Data';
+}
+</script>
 <div class="modal fade" id="previewModal" tabindex="-1">
     <div class="modal-dialog modal-fullscreen">
         <div class="modal-content">

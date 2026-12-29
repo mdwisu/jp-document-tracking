@@ -134,7 +134,12 @@ class VehicleDepoLinkTest extends TestCase
         $vehicle = $this->vehicle('A');
         $this->postJson(route('vehicles.savePhotos', VehicleSetting::current()->create_token), $this->completePackage($vehicle))->assertOk();
         $this->assertDatabaseCount('vehicle_files', 8);
-        $this->assertCount(8, Storage::disk('vehicle_files')->allFiles());
+        $savedFiles = array_values(array_filter(
+            Storage::disk('vehicle_files')->allFiles(),
+            fn (string $path) => basename($path) !== 'meta.json'
+        ));
+        $this->assertCount(8, $savedFiles);
+        Storage::disk('vehicle_files')->assertExists("vehicles/{$vehicle->id}/meta.json");
         $this->assertSame(0, $vehicle->fresh()->document_count);
     }
 

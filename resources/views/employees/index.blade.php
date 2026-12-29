@@ -32,26 +32,55 @@
 
 <div class="card mb-3">
     <div class="card-body">
-        <a class="text-decoration-none d-flex justify-content-between align-items-center" data-bs-toggle="collapse" href="#gantiPasswordDepo" role="button">
-            <label class="form-label fw-semibold mb-0" style="cursor:pointer;"><i class="bi bi-key me-1"></i>Ganti Password Depo</label>
+        <a class="text-decoration-none d-flex justify-content-between align-items-center" data-bs-toggle="collapse" href="#editNamaDepo" role="button">
+            <label class="form-label fw-semibold mb-0" style="cursor:pointer;"><i class="bi bi-pencil-square me-1"></i>Edit Nama Depo</label>
             <i class="bi bi-chevron-down"></i>
         </a>
-        <div class="collapse mt-3" id="gantiPasswordDepo">
+        <div class="collapse mt-3 @if(str_starts_with($depo->name, 'Depo #')) show @endif" id="editNamaDepo">
+            <form action="{{ route('depos.update', $depo) }}" method="POST" class="row g-2 align-items-center">
+                @csrf
+                @method('PATCH')
+                <div class="col-md-6">
+                    <input type="text" name="name" class="form-control form-control-sm @error('name') is-invalid @enderror" value="{{ old('name', $depo->name) }}" maxlength="100" required>
+                    @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan Nama</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <a class="text-decoration-none d-flex justify-content-between align-items-center" data-bs-toggle="collapse" href="#gantiPasswordDepo" role="button">
+            <label class="form-label fw-semibold mb-0" style="cursor:pointer;">
+                <i class="bi bi-key me-1"></i>{{ $depo->hasPassword() ? 'Ganti Password Depo' : 'Atur Password Depo' }}
+                @if(! $depo->hasPassword())
+                    <span class="badge bg-info-subtle text-info ms-1">Belum diset</span>
+                @endif
+            </label>
+            <i class="bi bi-chevron-down"></i>
+        </a>
+        <div class="collapse mt-3 @if($errors->has('current_password') || $errors->has('new_password')) show @endif" id="gantiPasswordDepo">
             <form action="{{ route('depos.updatePassword', $depo) }}" method="POST" class="row g-2">
                 @csrf
-                <div class="col-md-4">
-                    <input type="password" name="current_password" class="form-control form-control-sm @error('current_password') is-invalid @enderror" placeholder="Password Lama" required>
-                    @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-                <div class="col-md-4">
-                    <input type="password" name="new_password" class="form-control form-control-sm @error('new_password') is-invalid @enderror" placeholder="Password Baru" minlength="4" required>
+                @if($depo->hasPassword())
+                    <div class="col-md-4">
+                        <input type="password" name="current_password" class="form-control form-control-sm @error('current_password') is-invalid @enderror" placeholder="Password Lama / Master" required>
+                        @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                @endif
+                <div class="{{ $depo->hasPassword() ? 'col-md-4' : 'col-md-6' }}">
+                    <input type="password" name="new_password" class="form-control form-control-sm @error('new_password') is-invalid @enderror" placeholder="Password Baru (min. 4 karakter)" minlength="4" required>
                     @error('new_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
-                <div class="col-md-4">
+                <div class="{{ $depo->hasPassword() ? 'col-md-4' : 'col-md-6' }}">
                     <input type="password" name="new_password_confirmation" class="form-control form-control-sm" placeholder="Konfirmasi Password Baru" minlength="4" required>
                 </div>
                 <div class="col-12">
-                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Simpan Password Baru</button>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>{{ $depo->hasPassword() ? 'Simpan Password Baru' : 'Set Password Depo' }}</button>
                 </div>
             </form>
         </div>

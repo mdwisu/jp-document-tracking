@@ -42,11 +42,17 @@
             <tbody>
                 @foreach($vehicles as $vehicle)
                     @php($status = $vehicle->worstExpiryStatus())
+                    @php($unclassifiedCount = $vehicle->unclassifiedFiles()->count())
                     <tr>
                         <td class="ps-3">{{ $vehicle->kode_mobil }}</td>
                         <td class="fw-semibold">{{ $vehicle->no_polisi }}</td>
                         <td>{{ $depoNames[$vehicle->kode_depo] ?? $vehicle->kode_depo ?? '-' }}</td>
-                        <td>{{ $vehicle->document_count }}/4</td>
+                        <td>
+                            {{ $vehicle->document_count }}/4
+                            @if($unclassifiedCount > 0)
+                                <span class="badge bg-warning-subtle text-warning ms-1">+{{ $unclassifiedCount }} belum dipilih</span>
+                            @endif
+                        </td>
                         <td>
                             @if($status === 'expired')
                                 <span class="badge bg-danger-subtle text-danger">Kadaluarsa</span>

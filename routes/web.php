@@ -21,6 +21,7 @@ Route::get('/trash/unlock', [TrashController::class, 'unlockForm'])->name('trash
 Route::post('/trash/unlock', [TrashController::class, 'unlock'])->name('trash.unlock');
 Route::middleware('master.unlocked')->group(function () {
     Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
+    Route::post('/trash/sync-storage', [TrashController::class, 'syncStorage'])->name('trash.syncStorage');
     Route::post('/trash/depos/{id}/restore', [TrashController::class, 'restoreDepo'])->name('trash.restoreDepo');
     Route::delete('/trash/depos/{id}', [TrashController::class, 'forceDeleteDepo'])->name('trash.forceDeleteDepo');
     Route::post('/trash/employees/{id}/restore', [TrashController::class, 'restoreEmployee'])->name('trash.restoreEmployee');
@@ -54,12 +55,15 @@ Route::middleware('vehicles.unlocked')->group(function () {
     Route::post('/vehicles/settings/regenerate-token', [VehicleController::class, 'regenerateToken'])->name('vehicles.regenerateToken');
     Route::post('/vehicles/settings/depo-link', [VehicleController::class, 'saveDepoLink'])->name('vehicles.saveDepoLink');
     Route::get('/vehicles/trash', [VehicleController::class, 'trash'])->name('vehicles.trash');
+    Route::get('/vehicles/cari-mobil', [VehicleController::class, 'searchMobilAdmin'])->name('vehicles.searchMobilAdmin');
     Route::post('/vehicles/trash/{id}/restore', [VehicleController::class, 'restoreVehicle'])->name('vehicles.restore');
     Route::delete('/vehicles/trash/{id}', [VehicleController::class, 'forceDeleteVehicle'])->name('vehicles.forceDelete');
     Route::post('/vehicle-files/trash/{id}/restore', [VehicleController::class, 'restoreFile'])->name('vehicleFiles.restore');
     Route::delete('/vehicle-files/trash/{id}', [VehicleController::class, 'forceDeleteFile'])->name('vehicleFiles.forceDelete');
     Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show'])->name('vehicles.show');
+    Route::patch('/vehicles/{vehicle}', [VehicleController::class, 'update'])->name('vehicles.update');
     Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->name('vehicles.destroy');
+    Route::patch('/vehicle-files/{file}', [VehicleController::class, 'updateFile'])->name('vehicleFiles.update');
     Route::delete('/vehicle-files/{file}', [VehicleController::class, 'destroyFile'])->name('vehicleFiles.destroy');
     Route::get('/vehicle-files/{file}/download', [VehicleController::class, 'download'])->name('vehicleFiles.download');
     Route::get('/vehicle-files/{file}/preview', [VehicleController::class, 'preview'])->name('vehicleFiles.preview');
@@ -68,12 +72,15 @@ Route::middleware('vehicles.unlocked')->group(function () {
 // Sisi admin — butuh password depo
 Route::middleware('depo.unlocked')->group(function () {
     Route::get('/depos/{depo}', [EmployeeController::class, 'index'])->name('depos.show');
+    Route::patch('/depos/{depo}', [DepoController::class, 'update'])->name('depos.update');
     Route::post('/depos/{depo}/password', [DepoController::class, 'updatePassword'])->name('depos.updatePassword');
     Route::delete('/depos/{depo}', [DepoController::class, 'destroy'])->name('depos.destroy');
 
     Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show');
+    Route::patch('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
     Route::delete('/employees/{employee}', [EmployeeController::class, 'destroy'])->name('employees.destroy');
 
+    Route::patch('/files/{file}', [EmployeeController::class, 'updateFileType'])->name('files.updateType');
     Route::get('/files/{file}/download', [EmployeeController::class, 'download'])->name('files.download');
     Route::get('/files/{file}/preview', [EmployeeController::class, 'preview'])->name('files.preview');
 });

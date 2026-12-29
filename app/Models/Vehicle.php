@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StorageRecoveryService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,10 +35,28 @@ class Vehicle extends Model
         return $this->belongsTo(Mobil::class, 'mobil_id', 'MobilId');
     }
 
-    // Depo selalu mengikuti master logistik, bukan salinan saat upload terakhir.
+    // Depo selalu mengikuti master logistik jika tertaut, fallback ke kolom kode_depo untuk data recovery/manual.
     public function getKodeDepoAttribute($value): ?string
     {
-        return $this->mobil?->KodeDepo;
+        if (! $this->mobil_id || $this->mobil_id === StorageRecoveryService::PLACEHOLDER_MOBIL_UUID) {
+            return $value;
+        }
+
+        return $this->mobil?->KodeDepo ?? $value;
+    }
+
+    public function unclassifiedFiles()
+    {
+        $known = [
+            'barcode', 'stnk', 'kir', 'pajak',
+            'foto_depan', 'foto_belakang', 'foto_kiri', 'foto_kanan',
+            'foto_depan_kiri', 'foto_depan_kanan', 'foto_belakang_kiri', 'foto_belakang_kanan',
+        ];
+
+        return $this->files
+            ->reject(fn (VehicleFile $file) => in_array($file->type, $known, true))
+            ->sortBy('created_at')
+            ->values();
     }
 
     public function files(): HasMany

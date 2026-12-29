@@ -3,9 +3,14 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0"><i class="bi bi-archive me-2"></i>Daftar Depo</h4>
-    <a href="{{ route('depos.create') }}" class="btn btn-primary btn-sm">
-        <i class="bi bi-plus-lg me-1"></i>Tambah Depo
-    </a>
+    <div class="d-flex gap-2">
+        <a href="{{ route('trash.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-repeat me-1"></i>Pemulihan / Sampah
+        </a>
+        <a href="{{ route('depos.create') }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Tambah Depo
+        </a>
+    </div>
 </div>
 
 @if($depos->isEmpty())
@@ -25,7 +30,9 @@
                             <div class="small text-muted">
                                 <i class="bi bi-people me-1"></i>{{ $depo->employees_count }} karyawan
                             </div>
-                            @if(in_array($depo->id, $unlocked, true))
+                            @if(! $depo->hasPassword())
+                                <span class="badge bg-info-subtle text-info mt-2"><i class="bi bi-unlock"></i> Tanpa Password</span>
+                            @elseif(in_array($depo->id, $unlocked, true))
                                 <span class="badge bg-success-subtle text-success mt-2"><i class="bi bi-unlock"></i> Terbuka</span>
                             @else
                                 <span class="badge bg-secondary-subtle text-secondary mt-2"><i class="bi bi-lock-fill"></i> Terkunci</span>
